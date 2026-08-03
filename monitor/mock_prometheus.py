@@ -98,6 +98,8 @@ def fake_query(query: str):
             pod: round(random.uniform(0.01, 0.30), 4)
             for pod in FAKE_PODS
         }
+        pod_values["frontend"] = 9.99
+        
 
     # Memory usage — normally between 50MB and 200MB (in bytes)
     elif "memory" in query:

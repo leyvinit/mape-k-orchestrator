@@ -6,3 +6,18 @@
 [2026-08-04 12:39:34] SUCCESS | Action: escalate_to_human | Target: cluster | Priority: critical | Reason: 4 pods simultaneously anomalous
 [2026-08-04 12:39:35] SUCCESS | Action: scale_up | Target: cartservice-7d9b8f-xkz2p | Priority: high | Reason: CPU usage at 91%, above 85% threshold
 [2026-08-04 12:39:36] SUCCESS | Action: restart_pod | Target: frontend | Priority: medium | Reason: Anomaly detected (reconstruction error=0.45)
+[2026-08-04 13:04:53] SUCCESS | Action: restart_pod | Target: checkoutservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.2070), cause unclear
+[2026-08-04 13:04:55] SUCCESS | Action: restart_pod | Target: frontend | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1538), cause unclear
+[2026-08-04 13:05:32] SUCCESS | Action: escalate_to_human | Target: cluster | Priority: critical | Reason: 3 pods simultaneously anomalous: ['currencyservice', 'productcatalogservice', 'recommendationservice'] | Notes: Escalated to human operator
+[2026-08-04 13:05:32] SUCCESS | Action: escalate_to_human | Target: cluster | Priority: critical | Reason: 3 pods simultaneously anomalous: ['currencyservice', 'productcatalogservice', 'recommendationservice']
+[2026-08-04 13:05:33] SUCCESS | Action: restart_pod | Target: currencyservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1673), cause unclear
+[2026-08-04 13:05:34] SUCCESS | Action: restart_pod | Target: productcatalogservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.2026), cause unclear
+[2026-08-04 13:05:35] SUCCESS | Action: restart_pod | Target: recommendationservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1814), cause unclear
+[2026-08-04 13:05:54] SUCCESS | Action: restart_pod | Target: emailservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1501), cause unclear
+[2026-08-04 13:05:55] SUCCESS | Action: restart_pod | Target: paymentservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1673), cause unclear
+[2026-08-04 13:06:15] SUCCESS | Action: restart_pod | Target: frontend | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1693), cause unclear
+[2026-08-04 13:06:33] SUCCESS | Action: restart_pod | Target: checkoutservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1793), cause unclear
+[2026-08-04 13:06:34] SUCCESS | Action: restart_pod | Target: currencyservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1918), cause unclear
+[2026-08-04 13:06:53] SUCCESS | Action: restart_pod | Target: checkoutservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1673), cause unclear
+[2026-08-04 13:07:11] SUCCESS | Action: restart_pod | Target: currencyservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1576), cause unclear
+[2026-08-04 13:07:12] SUCCESS | Action: restart_pod | Target: emailservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1712), cause unclear

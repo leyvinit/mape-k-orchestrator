@@ -21,3 +21,21 @@
 [2026-08-04 13:06:53] SUCCESS | Action: restart_pod | Target: checkoutservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1673), cause unclear
 [2026-08-04 13:07:11] SUCCESS | Action: restart_pod | Target: currencyservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1576), cause unclear
 [2026-08-04 13:07:12] SUCCESS | Action: restart_pod | Target: emailservice | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1712), cause unclear
+[2026-08-05 16:11:38] SUCCESS | Action: restart_pod | Target: adservice-5f7c6d967f-m6nvk | Priority: medium | Reason: Memory usage at 14942208000.00%, above 90% threshold
+[2026-08-05 16:17:02] SUCCESS | Action: restart_pod | Target: frontend-fdd86794-7r9c4 | Priority: medium | Reason: Memory usage at 3503718400.00%, above 90% threshold
+[2026-08-05 16:17:12] FAILED | Action: restart_pod | Target: frontend-fdd86794-7r9c4 | Priority: medium | Reason: Anomaly detected (reconstruction error=0.1590), cause unclear
+[2026-08-05 16:18:23] SUCCESS | Action: restart_pod | Target: frontend-fdd86794-925w2 | Priority: medium | Reason: Memory usage at 1247641600.00%, above 90% threshold
+[2026-08-05 16:19:54] SUCCESS | Action: restart_pod | Target: frontend-fdd86794-qlrpg | Priority: medium | Reason: Memory usage at 1234124800.00%, above 90% threshold
+[2026-08-05 16:21:25] SUCCESS | Action: restart_pod | Target: cartservice-6959547fbb-4cdc4 | Priority: medium | Reason: Memory usage at 4875878400.00%, above 90% threshold
+[2026-08-05 16:21:35] FAILED | Action: restart_pod | Target: cartservice-6959547fbb-4cdc4 | Priority: medium | Reason: Anomaly detected (reconstruction error=0.7954), cause unclear
+[2026-08-05 16:21:45] FAILED | Action: restart_pod | Target: cartservice-6959547fbb-4cdc4 | Priority: medium | Reason: Anomaly detected (reconstruction error=0.8887), cause unclear
+[2026-08-05 16:21:55] FAILED | Action: restart_pod | Target: cartservice-6959547fbb-4cdc4 | Priority: medium | Reason: Anomaly detected (reconstruction error=0.8985), cause unclear
+[2026-08-05 16:22:26] SUCCESS | Action: restart_pod | Target: cartservice-6959547fbb-fn5lw | Priority: medium | Reason: Memory usage at 4454809600.00%, above 90% threshold
+[2026-08-05 16:22:36] FAILED | Action: restart_pod | Target: cartservice-6959547fbb-fn5lw | Priority: medium | Reason: Memory usage at 4681318400.00%, above 90% threshold
+[2026-08-05 16:22:46] FAILED | Action: restart_pod | Target: cartservice-6959547fbb-fn5lw | Priority: medium | Reason: Anomaly detected (reconstruction error=1.3086), cause unclear
+[2026-08-05 16:22:56] FAILED | Action: restart_pod | Target: cartservice-6959547fbb-fn5lw | Priority: medium | Reason: Anomaly detected (reconstruction error=0.5788), cause unclear
+[2026-08-05 16:23:06] SUCCESS | Action: restart_pod | Target: cartservice-6959547fbb-bmxmg | Priority: medium | Reason: Memory usage at 3813785600.00%, above 90% threshold
+[2026-08-05 16:23:07] FAILED | Action: restart_pod | Target: cartservice-6959547fbb-fn5lw | Priority: medium | Reason: Anomaly detected (reconstruction error=0.3313), cause unclear
+[2026-08-05 16:23:18] FAILED | Action: restart_pod | Target: cartservice-6959547fbb-bmxmg | Priority: medium | Reason: Anomaly detected (reconstruction error=0.3303), cause unclear
+[2026-08-05 16:23:29] FAILED | Action: restart_pod | Target: cartservice-6959547fbb-bmxmg | Priority: medium | Reason: Anomaly detected (reconstruction error=0.3303), cause unclear
+[2026-08-05 16:23:39] FAILED | Action: restart_pod | Target: cartservice-6959547fbb-bmxmg | Priority: medium | Reason: Anomaly detected (reconstruction error=0.4044), cause unclear

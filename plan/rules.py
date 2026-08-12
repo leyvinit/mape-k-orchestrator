@@ -32,7 +32,7 @@ ACTION_NONE = "no_action"
 # ─────────────────────────────────────────────
 
 CPU_CRITICAL_THRESHOLD = 0.85      # 85% CPU = critical
-MEMORY_CRITICAL_THRESHOLD = 0.90   # 90% memory = critical
+MEMORY_CRITICAL_THRESHOLD = 500_000_000  # 500MB in bytes   # 90% memory = critical
 ERROR_RATE_THRESHOLD = 0.50        # 50% error rate = critical
 MULTI_POD_THRESHOLD = 3            # 3+ pods failing = escalate
 
@@ -161,11 +161,13 @@ def decide_healing_actions(anomaly_results, latest_metrics=None):
         # Memory leaks are fixed by restarting — the pod
         # starts fresh with clean memory.
         elif memory is not None and memory > MEMORY_CRITICAL_THRESHOLD:
-            print(f"  [Planner] {pod}: HIGH MEMORY ({memory:.2%}) → restart pod")
+            memory_mb = memory / 1_000_000
+            threshold_mb = MEMORY_CRITICAL_THRESHOLD / 1_000_000
+            print(f"  [Planner] {pod}: HIGH MEMORY ({memory_mb:.0f}MB) → restart pod")
             plans.append(make_plan(
                 action=ACTION_RESTART_POD,
                 pod=pod,
-                reason=f"Memory usage at {memory:.2%}, above {MEMORY_CRITICAL_THRESHOLD:.0%} threshold",
+                reason=f"Memory usage at {memory_mb:.0f}MB, above {threshold_mb:.0f}MB threshold",
                 priority="medium"
             ))
 

@@ -90,22 +90,22 @@ def print_cycle_header(cycle_number):
 # It executes all 4 phases in sequence.
 # ─────────────────────────────────────────────
 
-def run_single_cycle(cycle_number, model, scaler, feature_columns):
+def run_single_cycle(cycle_number, model, scaler, feature_columns, pending_anomalies):
     """
-    Runs one complete MAPE-K cycle:
-    1. MONITOR  — collect fresh metrics from Prometheus
-    2. ANALYZE  — detect anomalies in the latest metrics
-    3. PLAN     — decide what healing actions to take
-    4. EXECUTE  — apply the healing actions
-
+    Runs one complete MAPE-K cycle.
+    
+    Now includes a confirmation mechanism:
+    - Cycle N: anomaly detected → stored in pending_anomalies
+    - Cycle N+1: if same pod still anomalous → execute healing
+    - If pod recovered → ignore as temporary fluctuation
+    
     Parameters:
-    - cycle_number: which cycle we're on (for display)
-    - model: the loaded PyTorch autoencoder
-    - scaler: the fitted MinMaxScaler
-    - feature_columns: list of metric names the model uses
-
+    - pending_anomalies: dict of {pod_name: reconstruction_error}
+      carried over from previous cycle
+    
     Returns:
-    - number of anomalies detected this cycle
+    - anomaly_count: number of anomalies detected this cycle
+    - new_pending: anomalies to carry to next cycle
     """
 
     # ── PHASE 1: MONITOR ──────────────────────
@@ -115,14 +115,14 @@ def run_single_cycle(cycle_number, model, scaler, feature_columns):
 
     if not rows:
         print("  [M] No metrics collected this cycle — skipping analysis.")
-        return 0
+        return 0, {}
 
     # Skip analysis during warmup
     if cycle_number <= WARMUP_CYCLES:
         remaining = WARMUP_CYCLES - cycle_number
         print(f"  [M] Warmup cycle {cycle_number}/{WARMUP_CYCLES} — "
               f"collecting baseline data ({remaining} more needed)...")
-        return 0
+        return 0, {}
 
     # ── PHASE 2: ANALYZE ──────────────────────
     print(f"\n  [A] ANALYZE — Running anomaly detection...")
@@ -130,32 +130,63 @@ def run_single_cycle(cycle_number, model, scaler, feature_columns):
 
     if df_metrics is None or len(df_metrics) == 0:
         print("  [A] No metrics available for analysis.")
-        return 0
+        return 0, {}
 
     anomaly_results = detect_anomalies(model, scaler, feature_columns, df_metrics)
     print_results(anomaly_results)
 
-    anomalous_pods = [r for r in anomaly_results if r["is_anomaly"]]
+    # Get currently anomalous pods
+    current_anomalies = {
+        r["pod"]: r["reconstruction_error"]
+        for r in anomaly_results if r["is_anomaly"]
+    }
 
-    if not anomalous_pods:
-        print("\n  [P] PLAN — No anomalies detected, skipping planning.")
+    if not current_anomalies:
+        if pending_anomalies:
+            print(f"\n  [A] Previously flagged pods have recovered — no action needed.")
+        else:
+            print(f"\n  [P] PLAN — No anomalies detected, skipping planning.")
         print("  [E] EXECUTE — Nothing to execute.")
-        return 0
+        return 0, {}
+
+    # ── CONFIRMATION CHECK ─────────────────────
+    # Only act on pods that were ALSO anomalous last cycle
+    confirmed_anomalies = []
+    new_pending = {}
+
+    for pod, error in current_anomalies.items():
+        if pod in pending_anomalies:
+            # Anomalous for 2 cycles in a row → confirmed
+            print(f"  [A] CONFIRMED anomaly: {pod} (error={error:.4f}) — acting now")
+            confirmed_anomalies.append({
+                "pod": pod,
+                "reconstruction_error": error,
+                "is_anomaly": True
+            })
+        else:
+            # First time seeing this — wait one more cycle
+            print(f"  [A] PENDING anomaly: {pod} (error={error:.4f}) — waiting to confirm")
+            new_pending[pod] = error
+
+    if not confirmed_anomalies:
+        print(f"\n  [P] PLAN — Anomalies pending confirmation, skipping this cycle.")
+        print("  [E] EXECUTE — Waiting for confirmation.")
+        return len(current_anomalies), new_pending
 
     # ── PHASE 3: PLAN ─────────────────────────
-    print(f"\n  [P] PLAN — Deciding healing actions...")
-    plans = decide_healing_actions(anomaly_results, df_metrics)
+    print(f"\n  [P] PLAN — Deciding healing actions for confirmed anomalies...")
+    plans = decide_healing_actions(confirmed_anomalies, df_metrics)
     print_plans(plans)
 
     if not plans:
         print("  [P] No healing plans generated.")
-        return len(anomalous_pods)
+        return len(current_anomalies), new_pending
 
     # ── PHASE 4: EXECUTE ──────────────────────
     print(f"\n  [E] EXECUTE — Applying healing actions...")
     execute_plans(plans)
 
-    return len(anomalous_pods)
+    return len(current_anomalies), new_pending
 
 
 # ─────────────────────────────────────────────
@@ -217,14 +248,17 @@ def run_orchestrator():
     cycle_number = 0
 
     # Main loop
+    # Stores anomalies from previous cycle for confirmation
+    pending_anomalies = {}
+
     while True:
         try:
             cycle_number += 1
             print_cycle_header(cycle_number)
 
             # Run one full MAPE-K cycle
-            anomalies = run_single_cycle(
-                cycle_number, model, scaler, feature_columns
+            anomalies, pending_anomalies = run_single_cycle(
+                cycle_number, model, scaler, feature_columns, pending_anomalies
             )
 
             # Update statistics

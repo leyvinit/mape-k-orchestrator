@@ -32,9 +32,7 @@ OUTPUT_FILE = "monitor/metrics_log.csv"
 
 QUERIES = {
     "cpu_usage": 'rate(container_cpu_usage_seconds_total{namespace="default"}[1m])',
-    "memory_usage": 'container_memory_usage_bytes{namespace="default"}',
-    "http_requests": 'rate(http_requests_total{namespace="default"}[1m])',
-    "http_errors": 'rate(http_requests_total{namespace="default", status=~"5.."}[1m])',
+    "memory_usage": 'container_memory_working_set_bytes{namespace="default"}',
 }
 
 # ─────────────────────────────────────────────

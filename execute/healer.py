@@ -108,6 +108,11 @@ def restart_pod(pod_name, core_api=None):
         return True
 
     except Exception as e:
+        error_str = str(e)
+        if "404" in error_str or "Not Found" in error_str:
+            print(f"  [Executor] ℹ️  Pod '{pod_name}' already replaced by Kubernetes.")
+            print(f"  [Executor] Healing no longer required — skipping action.")
+            return True  # Not a failure — pod is already gone
         print(f"  [Executor] ❌ Failed to restart pod '{pod_name}': {e}")
         return False
 

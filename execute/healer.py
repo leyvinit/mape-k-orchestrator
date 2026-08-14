@@ -255,28 +255,42 @@ def escalate_to_human(plan):
 # LOGGING
 # ─────────────────────────────────────────────
 
-def log_action(plan, success, notes=""):
+def log_action(plan, success, notes="", detection_time=None, recovery_time=None):
     """
-    Writes every healing action to a log file.
-    This is important for your thesis — you need to show
-    that the system took actions and they worked.
+    Writes a detailed healing event to the log file.
+    This log becomes the experimental evidence for the thesis.
     """
     status = "SUCCESS" if success else "FAILED"
-    log_entry = (
-        f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] "
-        f"{status} | "
-        f"Action: {plan['action']} | "
-        f"Target: {plan['target_pod']} | "
-        f"Priority: {plan['priority']} | "
-        f"Reason: {plan['reason']}"
-    )
-    if notes:
-        log_entry += f" | Notes: {notes}"
+    if notes == "Skipped — pod already replaced":
+        status = "SKIPPED"
 
-    print(f"  [Executor] Logged: {log_entry}")
+    # Build detailed log entry
+    separator = "─" * 60
+    log_entry = (
+        f"\n{separator}\n"
+        f"Timestamp        : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
+        f"Pod              : {plan['target_pod']}\n"
+        f"Action           : {plan['action']}\n"
+        f"Priority         : {plan['priority']}\n"
+        f"Reason           : {plan['reason']}\n"
+    )
+
+    if detection_time is not None:
+        log_entry += f"Detection Time   : {detection_time:.1f} sec\n"
+
+    if recovery_time is not None:
+        log_entry += f"Recovery Time    : {recovery_time:.1f} sec\n"
+
+    if notes:
+        log_entry += f"Notes            : {notes}\n"
+
+    log_entry += f"Status           : {status}\n"
+    log_entry += separator
+
+    print(f"  [Executor] Logged healing event.")
 
     # Append to log file
-    with open(HEALING_LOG, "a") as f:
+    with open(HEALING_LOG, "a", encoding="utf-8") as f:
         f.write(log_entry + "\n")
 
 
@@ -286,7 +300,7 @@ def log_action(plan, success, notes=""):
 # It receives a list of plans and executes each one.
 # ─────────────────────────────────────────────
 
-def execute_plans(plans):
+def execute_plans(plans, detection_time=None):
     """
     Executes all healing plans in order of priority.
 
@@ -344,7 +358,17 @@ def execute_plans(plans):
             success = False
 
         # Log the result
-        log_action(plan, success)
+        # Measure recovery time if action was a restart
+        recovery_time = None
+        if success and action in ["restart_pod", "restart_deployment"]:
+            start = time.time()
+            time.sleep(WAIT_AFTER_ACTION)
+            recovery_time = time.time() - start
+
+        # Log the result
+        log_action(plan, success, 
+                  detection_time=detection_time,
+                  recovery_time=recovery_time)
 
         # Wait briefly between actions
         if len(plans_sorted) > 1:

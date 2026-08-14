@@ -133,6 +133,7 @@ def run_single_cycle(cycle_number, model, scaler, feature_columns, pending_anoma
         return 0, {}
 
     anomaly_results = detect_anomalies(model, scaler, feature_columns, df_metrics)
+    detection_start_time = time.time()
     print_results(anomaly_results)
 
     # Get currently anomalous pods
@@ -184,7 +185,8 @@ def run_single_cycle(cycle_number, model, scaler, feature_columns, pending_anoma
 
     # ── PHASE 4: EXECUTE ──────────────────────
     print(f"\n  [E] EXECUTE — Applying healing actions...")
-    execute_plans(plans)
+    detection_time = time.time() - detection_start_time
+    execute_plans(plans, detection_time=detection_time)
 
     return len(current_anomalies), new_pending
 

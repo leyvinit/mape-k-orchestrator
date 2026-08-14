@@ -53,3 +53,80 @@ Detection Time   : 0.0 sec
 Recovery Time    : 5.0 sec
 Status           : SUCCESS
 ────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-08-15 01:25:03
+Pod              : frontend-fdd86794-pxj9n
+Action           : restart_pod
+Priority         : medium
+Reason           : Anomaly detected (reconstruction error=0.4048), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-08-15 01:26:40
+Pod              : frontend-fdd86794-kzpmg
+Action           : restart_pod
+Priority         : medium
+Reason           : Anomaly detected (reconstruction error=0.3156), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-08-15 01:31:33
+Pod              : frontend-fdd86794-85mzw
+Action           : restart_pod
+Priority         : medium
+Reason           : Anomaly detected (reconstruction error=0.3958), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-08-15 01:34:42
+Pod              : frontend-fdd86794-hnf2m
+Action           : restart_pod
+Priority         : medium
+Reason           : Anomaly detected (reconstruction error=0.2414), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-08-15 01:36:47
+Pod              : frontend-fdd86794-5vv8t
+Action           : restart_pod
+Priority         : medium
+Reason           : Anomaly detected (reconstruction error=0.5119), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-08-15 01:37:12
+Pod              : frontend-fdd86794-5vv8t
+Action           : restart_pod
+Priority         : medium
+Reason           : Anomaly detected (reconstruction error=0.1627), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-08-15 01:37:48
+Pod              : adservice-5f7c6d967f-gff6q
+Action           : restart_pod
+Priority         : medium
+Reason           : Anomaly detected (reconstruction error=2.2843), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────

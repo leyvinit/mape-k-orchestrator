@@ -105,6 +105,16 @@ def load_and_prepare_data():
     feature_columns = [c for c in FEATURE_COLUMNS if c in df_pivot.columns]
     df_pivot[feature_columns] = df_pivot[feature_columns].fillna(0)
 
+    # Exclude loadgenerator — it's the traffic generator, not a target
+    # microservice the orchestrator would ever try to heal. Including its
+    # metrics would just add irrelevant forecasting noise.
+    before_count = df_pivot["pod"].nunique()
+    df_pivot = df_pivot[~df_pivot["pod"].str.contains("loadgenerator", case=False)]
+    after_count = df_pivot["pod"].nunique()
+    if before_count != after_count:
+        print(f"      Excluded loadgenerator pod(s): {before_count - after_count} removed "
+              f"({after_count} pods remaining)")
+
     # Sort so each pod's readings are in time order before windowing
     df_pivot = df_pivot.sort_values(["pod", "timestamp"]).reset_index(drop=True)
 

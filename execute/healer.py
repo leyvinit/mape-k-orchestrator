@@ -27,7 +27,7 @@ from datetime import datetime
 # When True: pretends to execute actions, prints what it WOULD do
 # When False: actually calls Kubernetes API and heals real pods
 # Change to False only on brother's laptop with real Kubernetes
-DRY_RUN = False
+DRY_RUN = True
 
 # Kubernetes namespace where our pods live
 NAMESPACE = "default"

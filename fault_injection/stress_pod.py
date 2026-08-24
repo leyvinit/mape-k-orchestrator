@@ -37,6 +37,39 @@ def list_pods():
     return running
 
 
+def get_pod_cpu_limit_cores(pod_name):
+    """
+    Queries the pod's ACTUAL configured Kubernetes CPU limit and
+    returns it as a float number of cores (e.g. "300m" -> 0.3).
+
+    Why this matters: stress_cpu()'s target_cpu_fraction used to mean
+    "fraction of ONE FULL CORE" — but most Online Boutique pods have
+    real limits far below a full core (125m-300m here). Targeting 50%
+    of a full core (500m) against a 200m limit overshoots by 2.5x,
+    which is exactly what caused emailservice's crash-loop earlier in
+    this project (CPU past the limit -> probe timeouts -> kubelet
+    kills the container). Querying the real limit lets stress_cpu()
+    target a safe fraction of THAT instead — same "judge against the
+    pod's own real capacity" philosophy as detector_lstm.py's
+    DANGER_PERCENT_OF_LIMIT fix.
+
+    Returns None if no limit is set (falls back to a conservative
+    default in stress_cpu()).
+    """
+    try:
+        pod = core_api.read_namespaced_pod(name=pod_name, namespace=NAMESPACE)
+        limits = pod.spec.containers[0].resources.limits or {}
+        cpu_str = limits.get("cpu")
+        if not cpu_str:
+            return None
+        if cpu_str.endswith("m"):
+            return float(cpu_str[:-1]) / 1000.0
+        return float(cpu_str)
+    except Exception as e:
+        print(f"  ⚠️  Could not read CPU limit for {pod_name}: {e}")
+        return None
+
+
 def run_kubectl_exec_with_retry(cmd, pod_name):
     """
     Runs a kubectl exec command SYNCHRONOUSLY (blocks until it finishes
@@ -149,28 +182,32 @@ def run_kubectl_exec_background(cmd, pod_name):
     return False, stderr_output
 
 
-def stress_cpu(pod_name, duration_seconds=120, cores=1, target_cpu_fraction=0.5):
+def stress_cpu(pod_name, duration_seconds=120, cores=1, target_fraction_of_limit=0.7):
     """
     Runs CPU stress inside a pod for a specified duration, using a
     pure POSIX sh duty-cycle loop — NO PYTHON REQUIRED, since we've
     confirmed no pod in this cluster has python3 installed (checked
     directly; see stress_memory()'s docstring for details).
 
-    IMPORTANT: an unthrottled "while true; do :; done" busy loop tries
-    to consume a full CPU core. Many Online Boutique pods have tight
-    CPU limits (e.g. adservice is capped at 300m = 0.3 core). Pinning
-    a full core against a fraction-of-a-core limit causes heavy CFS
-    throttling, which makes the app too slow to answer its liveness/
-    readiness probes in time -> kubelet kills the container -> crash
-    loop, instead of the gradual degradation we actually want.
+    IMPORTANT — target_fraction_of_limit is a fraction of THE POD'S
+    OWN REAL CPU LIMIT (queried live from Kubernetes), NOT a fraction
+    of one full core. This used to be a fixed fraction of a full core
+    (target_cpu_fraction=0.5 meant "500m"), which massively overshoots
+    real limits in this cluster (125m-300m) — exactly what caused
+    emailservice's crash-loop earlier in this project (CPU past the
+    limit -> probe timeouts -> kubelet kills the container). Same
+    "judge against the pod's own real capacity" fix as
+    detector_lstm.py's DANGER_PERCENT_OF_LIMIT.
 
-    target_cpu_fraction throttles the loop by sleeping briefly between
-    bursts of work, so it uses roughly that fraction of ONE core
-    instead of maxing it out. 1-second-granularity duty cycle (busy
-    for BURST_SEC, sleep SLEEP_SEC, repeat) — coarser than a
-    Python-timed loop would be, but needs nothing beyond sh/date/sleep,
-    which are present on virtually any Linux container, even
-    busybox-based ones.
+    0.7 (70% of the pod's own limit) is high enough to clearly
+    register as stress and comfortably cross an 80%-of-limit danger
+    threshold once the LSTM forecasts a bit ahead of the trend, while
+    leaving enough headroom below the hard limit to avoid probe
+    timeouts/crash loops.
+
+    If the pod's limit can't be determined, falls back to a
+    conservative 150m (0.15 cores) as an absolute value, safely low
+    for any of this cluster's pods regardless of their real limit.
 
     Runs IN THE FOREGROUND inside the pod (no "&", no nohup) — the
     kubectl exec CONNECTION itself is what's launched non-blockingly
@@ -178,9 +215,24 @@ def stress_cpu(pod_name, duration_seconds=120, cores=1, target_cpu_fraction=0.5)
     for why this is more reliable than trying to detach a background
     process inside the container.
     """
+    cpu_limit_cores = get_pod_cpu_limit_cores(pod_name)
+
+    if cpu_limit_cores is not None:
+        target_cores = cpu_limit_cores * target_fraction_of_limit
+        limit_note = f"{cpu_limit_cores*1000:.0f}m limit"
+    else:
+        target_cores = 0.15
+        limit_note = "limit unknown, using conservative fallback"
+
+    # target_cores is a fraction of ONE full core (the duty-cycle loop
+    # pins one core when fully busy), so convert to the loop's own
+    # 0-1 fraction-of-a-core terms.
+    target_cpu_fraction = min(target_cores, 0.9)  # cap for safety, one core max
+
     print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Starting CPU stress on {pod_name}")
     print(f"  Duration: {duration_seconds} seconds")
-    print(f"  Target CPU fraction: ~{target_cpu_fraction * 100:.0f}% of one core")
+    print(f"  Target: ~{target_cores*1000:.0f}m ({limit_note}, "
+          f"{target_fraction_of_limit:.0%} of pod's own limit)")
     print(f"  This simulates gradual CPU pressure...")
 
     burst_sec = 1

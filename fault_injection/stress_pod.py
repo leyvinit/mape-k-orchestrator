@@ -262,9 +262,90 @@ def stress_cpu(pod_name, duration_seconds=120, cores=1, target_fraction_of_limit
         print(f"  This pod may not even have sh available — try kill_pod.py instead")
 
 
+def stress_memory_gradual(pod_name, mb=200, duration_seconds=120, num_chunks=10):
+    """
+    Simulates a REAL memory leak: allocates memory incrementally over
+    the duration, with ACCELERATING growth (slow start, faster later)
+    — rather than stress_memory()'s single instant allocation.
+
+    Why this matters for the predictive system: an instant allocation
+    produces a ONE-SCRAPE spike. With WINDOW_SIZE=12, the LSTM sees
+    11 flat readings plus 1 outlier and correctly smooths it away as
+    noise — there's no trend to forecast. A gradual ramp gives the
+    model an actual rising trajectory to extrapolate, which is what
+    LSTM forecasting is fundamentally good at, and matches the real
+    "gradual degradation" scenario the predictive system is meant to
+    catch (versus sudden failures, which are the reactive detector's
+    job).
+
+    Accelerating profile: chunk sizes grow quadratically (chunk i is
+    proportional to i^2), so e.g. a 200MB/120s run allocates roughly
+    1MB, 2MB, 5MB, 8MB, 13MB, 19MB, 25MB, 33MB, 42MB, 52MB at 12s
+    intervals — cumulative 1MB -> 200MB. This mirrors how real memory
+    leaks often behave (compounding rather than linear).
+
+    Each chunk is stored in its OWN shell variable (d1, d2, d3...) so
+    the memory ACCUMULATES rather than each allocation replacing the
+    last — verified locally via /proc/<pid>/status VmRSS that
+    cumulative RSS actually grows chunk by chunk.
+
+    Uses the same pure-POSIX-sh /dev/zero + tr technique as
+    stress_memory() (no python3 anywhere in this cluster), and the
+    same foreground-in-pod + host-side-Popen launch mechanism.
+    """
+    print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Starting GRADUAL memory leak on {pod_name}")
+    print(f"  Ramping to ~{mb}MB over {duration_seconds} seconds ({num_chunks} accelerating steps)")
+
+    # Quadratic weights -> accelerating growth
+    weights = [(i + 1) ** 2 for i in range(num_chunks)]
+    total_weight = sum(weights)
+    chunk_mbs = [round(mb * w / total_weight) for w in weights]
+    interval = duration_seconds / num_chunks
+
+    # Show the schedule so it's clear what to expect in the metrics
+    cumulative = 0
+    schedule_preview = []
+    for i, c in enumerate(chunk_mbs):
+        cumulative += c
+        schedule_preview.append(f"{cumulative}MB@{(i+1)*interval:.0f}s")
+    print(f"  Ramp: {' -> '.join(schedule_preview)}")
+    print(f"  This simulates a gradual (accelerating) memory leak...")
+
+    # Build the shell script: allocate each chunk into its own variable
+    # (d1, d2, ...) so memory accumulates, sleeping between chunks.
+    parts = []
+    for i, chunk_mb in enumerate(chunk_mbs):
+        if chunk_mb <= 0:
+            continue
+        chunk_bytes = chunk_mb * 1024 * 1024
+        parts.append(f"d{i+1}=$(head -c {chunk_bytes} /dev/zero | tr '\\0' 'a')")
+        parts.append(f"sleep {interval:.0f}")
+
+    shell_gradual_stress = "; ".join(parts)
+
+    cmd = [
+        "kubectl", "exec", pod_name, "-n", NAMESPACE, "--",
+        "sh", "-c", shell_gradual_stress
+    ]
+
+    success, error_msg = run_kubectl_exec_background(cmd, pod_name)
+
+    if success:
+        print(f"  ✅ Gradual memory leak started — ramping to {mb}MB over {duration_seconds}s")
+        print(f"  Watch your orchestrator for a RISING memory trend on {pod_name}")
+    else:
+        print(f"  ❌ Gradual memory stress failed: {error_msg}")
+        print(f"  This pod may not have sh/head/tr — try kill_pod.py instead")
+
+
 def stress_memory(pod_name, mb=200, duration_seconds=120):
     """
-    Allocates memory inside a pod gradually to simulate a memory leak.
+    Allocates memory inside a pod ALL AT ONCE to simulate a sudden
+    memory spike. For a gradual, realistic memory LEAK (which is what
+    the predictive LSTM is actually designed to catch), use
+    stress_memory_gradual() instead — see its docstring for why an
+    instant allocation produces only a one-scrape spike the LSTM
+    correctly smooths away as noise.
 
     Uses a pure POSIX sh technique — NO PYTHON REQUIRED — since we've
     confirmed no pod in this cluster has python3 installed (checked
@@ -292,7 +373,7 @@ def stress_memory(pod_name, mb=200, duration_seconds=120):
     """
     print(f"\n[{datetime.now().strftime('%H:%M:%S')}] Starting memory stress on {pod_name}")
     print(f"  Allocating ~{mb}MB for {duration_seconds} seconds")
-    print(f"  This simulates a gradual memory leak...")
+    print(f"  This simulates a sudden memory spike...")
 
     byte_count = mb * 1024 * 1024
     shell_memory_stress = (
@@ -325,10 +406,11 @@ if __name__ == "__main__":
 
     print("\nChoose stress type:")
     print("  [1] CPU stress (busy loop)")
-    print("  [2] Memory stress (allocate RAM)")
+    print("  [2] Memory stress (instant spike — allocates all at once)")
     print("  [3] Kill pod (sudden crash — same as kill_pod.py)")
+    print("  [4] Gradual memory leak (accelerating ramp — best for predictive testing)")
 
-    stress_type = input("\nEnter choice (1/2/3): ").strip()
+    stress_type = input("\nEnter choice (1/2/3/4): ").strip()
 
     print("\nEnter pod number: ", end="")
     pod_choice = int(input().strip())
@@ -349,6 +431,13 @@ if __name__ == "__main__":
     elif stress_type == "3":
         core_api.delete_namespaced_pod(name=pod_name, namespace=NAMESPACE)
         print(f"  ✅ Pod '{pod_name}' killed — Kubernetes creating replacement")
+
+    elif stress_type == "4":
+        print("\nPeak memory in MB to ramp up to (recommended 200): ", end="")
+        mb = int(input().strip() or "200")
+        print("Duration in seconds (recommended 180 for a visible trend): ", end="")
+        duration = int(input().strip() or "180")
+        stress_memory_gradual(pod_name, mb=mb, duration_seconds=duration)
 
     else:
         print("Invalid choice.")

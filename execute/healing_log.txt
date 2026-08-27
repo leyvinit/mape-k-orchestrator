@@ -130,3 +130,14 @@ Detection Time   : 0.0 sec
 Recovery Time    : 5.0 sec
 Status           : SUCCESS
 ────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-08-27 18:11:25
+Pod              : redis-cart-6899b65948-kfg57
+Action           : restart_pod
+Priority         : medium
+Reason           : [PREDICTIVE] Anomaly detected (reconstruction error=1.0185), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────

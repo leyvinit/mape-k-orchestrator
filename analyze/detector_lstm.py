@@ -2,7 +2,7 @@
 # This is the PREDICTIVE counterpart to detector.py.
 #
 # What this file does:
-# 1. Loads the trained LSTM (from train_lstm.py) and per-pod scalers
+# 1. Loads the trained LSTM (from train_lstm.py) and normalization info
 # 2. Connects to the metric collector
 # 3. Every 10 seconds, takes each pod's last WINDOW_SIZE readings
 # 4. Forecasts what that pod's NEXT reading will be
@@ -86,7 +86,7 @@ core_api = client.CoreV1Api()
 
 # Pods excluded from training (see train_lstm.py) won't have a
 # fitted scaler and are automatically skipped here too — nothing
-# extra to configure, they just won't appear in scalers.pkl.
+# extra to configure, they just won't appear in lstm_scalers.pkl.
 
 
 # ─────────────────────────────────────────────
@@ -136,6 +136,20 @@ def parse_memory_quantity(mem_str):
     return float(mem_str)
 
 
+def service_name_from_pod(pod_name):
+    """
+    Strips Kubernetes' generated suffixes to get the stable SERVICE name.
+      'redis-cart-6899b65948-kfg57'  -> 'redis-cart'
+    Must match train_lstm.py's version exactly — this is how we look
+    up a pod's normalization info despite its pod name changing on
+    every restart (norm_info is keyed by SERVICE name, not pod name).
+    """
+    parts = pod_name.split("-")
+    if len(parts) >= 3:
+        return "-".join(parts[:-2])
+    return pod_name
+
+
 # ─────────────────────────────────────────────
 # MODEL DEFINITION
 # (must match train_lstm.py's MetricLSTM exactly)
@@ -159,17 +173,25 @@ class MetricLSTM(nn.Module):
 
 
 # ─────────────────────────────────────────────
-# LOAD MODEL AND SCALERS
+# LOAD MODEL AND NORMALIZATION INFO
 # ─────────────────────────────────────────────
 
 def load_model():
     """
-    Loads the trained LSTM and per-pod scalers from disk.
+    Loads the trained LSTM and normalization info from disk.
     These were saved by train_lstm.py.
 
-    Unlike detector.py's single global scaler, this returns a DICT
-    of scalers — one per pod, keyed by pod name — because each pod
-    was normalized against its own baseline during training.
+    norm_info is keyed by SERVICE name (not pod name), e.g.:
+      {'redis-cart': {'cpu_usage': {'divisor': 0.125, 'source': 'k8s_limit'},
+                       'memory_usage': {'divisor': 268435456.0, 'source': 'k8s_limit'}}}
+    Each raw value is normalized as value/divisor — either the pod's
+    real Kubernetes limit (source='k8s_limit') or, if no limit was
+    configured at training time, its observed max (source='observed_max').
+
+    Also compares the LIMITS EMBEDDED IN THE CHECKPOINT (from training
+    time) against LIVE-queried limits, and warns loudly if they've
+    drifted — using mismatched divisors at inference vs. training would
+    silently corrupt every prediction for that service.
     """
     if not os.path.exists(MODEL_FILE):
         print(f"ERROR: Model not found at {MODEL_FILE}")
@@ -177,7 +199,7 @@ def load_model():
         return None, None, None, None
 
     if not os.path.exists(SCALERS_FILE):
-        print(f"ERROR: Scalers not found at {SCALERS_FILE}")
+        print(f"ERROR: Normalization info not found at {SCALERS_FILE}")
         print("Please run train_lstm.py first!")
         return None, None, None, None
 
@@ -187,23 +209,61 @@ def load_model():
     hidden_size = checkpoint["hidden_size"]
     num_layers = checkpoint["num_layers"]
     num_features = checkpoint["num_features"]
+    checkpoint_norm_info = checkpoint.get("norm_info", {})
 
     model = MetricLSTM(num_features, hidden_size, num_layers)
     model.load_state_dict(checkpoint["model_state"])
     model.eval()
 
     with open(SCALERS_FILE, "rb") as f:
-        scalers = pickle.load(f)
+        norm_info = pickle.load(f)
 
     print(f"✅ Model loaded from {MODEL_FILE}")
     print(f"   Features: {feature_columns}")
     print(f"   Window size: {window_size} readings")
-    print(f"   Pods with a fitted baseline: {len(scalers)}")
+    print(f"   Services with a fitted baseline: {len(norm_info)}")
     print(f"   Danger threshold: {DANGER_PERCENT_OF_LIMIT:.0%} of each pod's own resource limit")
     print(f"   Fallback threshold (if limit unknown): {FALLBACK_CPU_THRESHOLD} cores / "
           f"{FALLBACK_MEMORY_THRESHOLD:,} bytes")
 
-    return model, scalers, feature_columns, window_size
+    # ── Checkpoint-vs-live limit mismatch check ──
+    _, live_pod_limits = get_running_pods_with_limits()
+    if live_pod_limits:
+        seen_services = set()
+        mismatches = []
+        for pod_name, live_limits in live_pod_limits.items():
+            svc = service_name_from_pod(pod_name)
+            if svc in seen_services or svc not in checkpoint_norm_info:
+                continue
+            seen_services.add(svc)
+
+            trained_mem = checkpoint_norm_info[svc].get("memory_usage", {})
+            trained_cpu = checkpoint_norm_info[svc].get("cpu_usage", {})
+
+            live_mem = live_limits.get("memory_bytes")
+            live_cpu = live_limits.get("cpu_cores")
+
+            if trained_mem.get("source") == "k8s_limit" and live_mem is not None:
+                if abs(trained_mem["divisor"] - live_mem) > 1024:  # >1KB drift
+                    mismatches.append(
+                        f"{svc}/memory: trained against {trained_mem['divisor']:,.0f}B, "
+                        f"live limit is now {live_mem:,.0f}B"
+                    )
+            if trained_cpu.get("source") == "k8s_limit" and live_cpu is not None:
+                if abs(trained_cpu["divisor"] - live_cpu) > 0.001:
+                    mismatches.append(
+                        f"{svc}/cpu: trained against {trained_cpu['divisor']:.3f} cores, "
+                        f"live limit is now {live_cpu:.3f} cores"
+                    )
+
+        if mismatches:
+            print(f"   ⚠️  WARNING: {len(mismatches)} service(s) have LIVE Kubernetes limits "
+                  f"that differ from training time — predictions for these will be skewed "
+                  f"until retrained:")
+            for m in mismatches:
+                print(f"      - {m}")
+
+    return model, norm_info, feature_columns, window_size
 
 
 # ─────────────────────────────────────────────
@@ -259,12 +319,17 @@ def get_running_pods_with_limits():
 # GET LATEST WINDOW PER POD
 # ─────────────────────────────────────────────
 
-def get_latest_windows(feature_columns, window_size, scalers, running_pods=None):
+def get_latest_windows(feature_columns, window_size, norm_info, running_pods=None):
     """
-    Reads metrics_log.csv and, for each pod that has BOTH a fitted
-    scaler (i.e. it had enough data during training) AND at least
-    window_size readings available now, returns its most recent
-    window of readings.
+    Reads metrics_log.csv and, for each pod whose SERVICE has fitted
+    normalization info (i.e. it had enough data during training) AND
+    has at least window_size readings available now, returns its most
+    recent window of readings.
+
+    Looked up by SERVICE name (via service_name_from_pod), not full pod
+    name — pod names change on every restart, but norm_info is keyed
+    by the stable service name, so a freshly-restarted pod still gets
+    a valid baseline immediately instead of needing a retrain first.
 
     Unlike detector.py's get_latest_metrics() (single latest row per
     pod), this needs a whole ROLLING WINDOW per pod, because the LSTM
@@ -279,9 +344,9 @@ def get_latest_windows(feature_columns, window_size, scalers, running_pods=None)
     everything found in the CSV, old behavior).
 
     Returns a dict: { pod_name: window_array of shape (window_size, num_features) }
-    Pods without enough history, pods never seen during training
-    (no scaler), and dead pods (if filtering) are skipped and reported
-    separately.
+    Pods without enough history, pods whose service was never seen
+    during training (no norm_info), and dead pods (if filtering) are
+    skipped and reported separately.
     """
     if not os.path.exists(METRICS_FILE):
         print(f"ERROR: {METRICS_FILE} not found!")
@@ -324,11 +389,12 @@ def get_latest_windows(feature_columns, window_size, scalers, running_pods=None)
             skipped.append((pod_name, "not currently running (dead/replaced pod)"))
             continue
 
-        if pod_name not in scalers:
-            # Never seen during training (e.g. excluded like loadgenerator,
-            # or a pod that didn't exist yet when train_lstm.py ran) —
-            # no baseline to compare against, so we can't forecast for it.
-            skipped.append((pod_name, "no fitted baseline"))
+        service = service_name_from_pod(pod_name)
+        if service not in norm_info:
+            # Service never seen during training (e.g. excluded like
+            # loadgenerator, or genuinely new) — no baseline to compare
+            # against, so we can't forecast for it.
+            skipped.append((pod_name, f"no fitted baseline for service '{service}'"))
             continue
 
         if len(group) < window_size:
@@ -345,43 +411,79 @@ def get_latest_windows(feature_columns, window_size, scalers, running_pods=None)
 # FORECAST + CHECK FOR PREDICTED DANGER
 # ─────────────────────────────────────────────
 
-def detect_predicted_danger(model, scalers, feature_columns, windows, pod_limits=None):
+DEBUG_LOGGING = False  # set True to print raw/forecast/threshold per pod per cycle
+
+
+def detect_predicted_danger(model, norm_info, feature_columns, windows, pod_limits=None):
     """
-    For each pod's window, forecasts the NEXT reading and checks
-    whether that FORECAST crosses DANGER_PERCENT_OF_LIMIT of THAT
-    POD'S OWN real Kubernetes resource limit — flagging pods heading
-    toward danger before they actually get there.
+    HYBRID detection: for each pod's window, checks TWO independent
+    signals and flags danger if EITHER fires:
+
+    1. FORECAST check — the LSTM's prediction for the NEXT reading
+       crosses DANGER_PERCENT_OF_LIMIT of the pod's real limit. This
+       is the genuinely PREDICTIVE signal: it can fire before the
+       actual value gets there.
+
+    2. THRESHOLD check — the pod's most RECENT ACTUAL reading (the
+       last row of its window, not a forecast) already crosses the
+       same threshold. This is a safety net: LSTMs trained mostly on
+       idle-state data can under-react to rare, extreme excursions
+       (empirically confirmed — see train_lstm.py's module docstring
+       for the redis-cart case where the forecast stayed flat at 12MB
+       while the real reading hit 241MB). Without this check, a
+       genuine emergency could be reported as "Normal trend" purely
+       because the model didn't extrapolate it.
+
+    Each result reports WHICH mechanism fired — "FORECAST" (caught
+    before the actual value arrived — the ideal case), "THRESHOLD"
+    (model missed the trend, but the safety net caught the real
+    value), or "BOTH". This distinction matters for reporting: only
+    FORECAST-only detections are genuine advance warnings.
+
+    Normalization: value / divisor, where divisor is EITHER the pod's
+    real Kubernetes limit (source='k8s_limit') or its observed max at
+    training time (source='observed_max', fallback only) — see
+    train_lstm.py's module docstring for why this replaced per-pod
+    MinMaxScaler(fit to observed history), which collapsed forecasts
+    for values outside a pod's historical range.
 
     pod_limits: {pod_name: {"cpu_cores": float|None, "memory_bytes": float|None}}
-    from get_running_pods_with_limits(). If a pod's limit is unknown
-    (missing from pod_limits, or that specific resource has no limit
-    set on the container), falls back to the fixed absolute thresholds
-    (FALLBACK_CPU_THRESHOLD / FALLBACK_MEMORY_THRESHOLD) for that one
-    resource only, so a single missing limit doesn't disable the whole
-    check for that pod.
+    from get_running_pods_with_limits(). Used for the DANGER threshold
+    (a live value, always most current). norm_info's divisors (from
+    training time) are used for the model's input/output scale, which
+    must stay FIXED to match what the model learned — see load_model()'s
+    checkpoint-vs-live mismatch warning for when these two drift apart.
     """
     results = []
     pod_limits = pod_limits or {}
 
     for pod_name, raw_window in windows.items():
-        scaler = scalers[pod_name]
+        service = service_name_from_pod(pod_name)
+        service_norm = norm_info[service]
 
-        # Normalize using THIS POD'S OWN scaler (not a shared one),
-        # matching how it was trained.
-        normalized_window = scaler.transform(raw_window)
+        divisors = np.array([
+            service_norm.get(feat, {}).get("divisor", 1.0) or 1.0
+            for feat in feature_columns
+        ], dtype=np.float64)
+
+        normalized_window = raw_window / divisors
         window_tensor = torch.FloatTensor(normalized_window).unsqueeze(0)  # (1, window_size, num_features)
 
         with torch.no_grad():
-            predicted_normalized = model(window_tensor).numpy()  # shape (1, num_features)
+            predicted_normalized = model(window_tensor).numpy()[0]  # shape (num_features,)
 
-        # Undo normalization to get the forecast back in real units
-        # (e.g. actual CPU fraction, actual memory bytes).
-        predicted_real = scaler.inverse_transform(predicted_normalized)[0]
-
+        predicted_real = predicted_normalized * divisors
         predicted_values = dict(zip(feature_columns, predicted_real))
 
         predicted_cpu = predicted_values.get("cpu_usage", 0.0)
         predicted_memory = predicted_values.get("memory_usage", 0.0)
+
+        # THRESHOLD check inputs: the most recent ACTUAL reading,
+        # not a forecast — this is what makes it a safety net rather
+        # than just re-running the same forecast logic twice.
+        raw_values = dict(zip(feature_columns, raw_window[-1]))
+        actual_cpu = raw_values.get("cpu_usage", 0.0)
+        actual_memory = raw_values.get("memory_usage", 0.0)
 
         limits = pod_limits.get(pod_name, {})
         cpu_limit = limits.get("cpu_cores")
@@ -396,34 +498,54 @@ def detect_predicted_danger(model, scalers, feature_columns, windows, pod_limits
             else FALLBACK_MEMORY_THRESHOLD
         )
 
-        cpu_danger = predicted_cpu > cpu_threshold
-        memory_danger = predicted_memory > memory_threshold
-        is_predicted_danger = cpu_danger or memory_danger
+        forecast_danger = (predicted_cpu > cpu_threshold) or (predicted_memory > memory_threshold)
+        threshold_danger = (actual_cpu > cpu_threshold) or (actual_memory > memory_threshold)
+        is_predicted_danger = forecast_danger or threshold_danger
 
-        # Severity ratio: how far over ITS OWN threshold the forecast is.
-        # Used by orchestrator_predictive.py for informative logging —
-        # replaces the old fixed-threshold ratio calculation that used
-        # to live there, since thresholds are now per-pod.
-        cpu_ratio = predicted_cpu / cpu_threshold if cpu_threshold else 0
-        mem_ratio = predicted_memory / memory_threshold if memory_threshold else 0
+        if forecast_danger and threshold_danger:
+            trigger = "BOTH"
+        elif forecast_danger:
+            trigger = "FORECAST"
+        elif threshold_danger:
+            trigger = "THRESHOLD"
+        else:
+            trigger = None
+
+        if DEBUG_LOGGING:
+            print(f"[DEBUG] {pod_name} | Raw last: CPU={actual_cpu:.4f} MEM={actual_memory:,.0f} "
+                  f"| Forecast: CPU={predicted_cpu:.4f} MEM={predicted_memory:,.0f} "
+                  f"| Thresholds: CPU={cpu_threshold:.4f} MEM={memory_threshold:,.0f} "
+                  f"| Trigger: {trigger}")
+
+        # Severity ratio: how far over ITS OWN threshold the WORSE of
+        # (forecast, actual) is. Used by orchestrator_predictive.py for
+        # informative logging.
+        cpu_ratio = max(predicted_cpu, actual_cpu) / cpu_threshold if cpu_threshold else 0
+        mem_ratio = max(predicted_memory, actual_memory) / memory_threshold if memory_threshold else 0
         severity_ratio = round(float(max(cpu_ratio, mem_ratio)), 4)
 
         reasons = []
-        if cpu_danger:
+        if predicted_cpu > cpu_threshold or actual_cpu > cpu_threshold:
             limit_note = f"/{cpu_limit:.2f} limit" if cpu_limit is not None else " (fallback threshold)"
-            reasons.append(f"CPU→{predicted_cpu:.2f}{limit_note}")
-        if memory_danger:
+            reasons.append(f"CPU forecast={predicted_cpu:.2f} actual={actual_cpu:.2f}{limit_note}")
+        if predicted_memory > memory_threshold or actual_memory > memory_threshold:
             limit_note = f"/{memory_limit:,.0f} limit" if memory_limit is not None else " (fallback threshold)"
-            reasons.append(f"MEM→{predicted_memory:,.0f}{limit_note}")
+            reasons.append(f"MEM forecast={predicted_memory:,.0f} actual={actual_memory:,.0f}{limit_note}")
+
+        status_icon = {"FORECAST": "🔮", "THRESHOLD": "🚨", "BOTH": "🔮🚨"}.get(trigger, "✅")
+        status_label = f"PREDICTED DANGER [{trigger}]" if trigger else "Normal trend"
 
         results.append({
             "pod": pod_name,
             "predicted_cpu": round(float(predicted_cpu), 4),
             "predicted_memory": round(float(predicted_memory), 2),
+            "actual_cpu": round(float(actual_cpu), 4),
+            "actual_memory": round(float(actual_memory), 2),
             "is_predicted_danger": is_predicted_danger,
+            "trigger": trigger,
             "severity_ratio": severity_ratio,
             "status": (
-                f"🔮 PREDICTED DANGER ({', '.join(reasons)})"
+                f"{status_icon} {status_label} ({', '.join(reasons)})"
                 if is_predicted_danger else "✅ Normal trend"
             )
         })
@@ -444,7 +566,7 @@ def print_results(results, skipped):
     for r in results:
         print(f"{r['pod']:<35} {r['predicted_cpu']:>10.4f} {r['predicted_memory']:>14,.0f}  {r['status']}")
         if r["is_predicted_danger"]:
-            warnings.append(r["pod"])
+            warnings.append((r["pod"], r["trigger"]))
 
     print("-" * 80)
 
@@ -463,8 +585,8 @@ def print_results(results, skipped):
 
     if warnings:
         print(f"\n🔮 PREDICTIVE ALERT: {len(warnings)} pod(s) trending toward danger:")
-        for pod in warnings:
-            print(f"   → {pod}")
+        for pod, trigger in warnings:
+            print(f"   → {pod} [{trigger}]")
     else:
         print("\n✅ No pods are trending toward danger.")
 
@@ -485,7 +607,7 @@ def run_detector():
     print("Press Ctrl+C to stop.")
     print("=" * 60)
 
-    model, scalers, feature_columns, window_size = load_model()
+    model, norm_info, feature_columns, window_size = load_model()
     if model is None:
         return
 
@@ -493,12 +615,12 @@ def run_detector():
         try:
             running_pods, pod_limits = get_running_pods_with_limits()
             windows, skipped = get_latest_windows(
-                feature_columns, window_size, scalers, running_pods
+                feature_columns, window_size, norm_info, running_pods
             )
 
             if windows:
                 results = detect_predicted_danger(
-                    model, scalers, feature_columns, windows, pod_limits
+                    model, norm_info, feature_columns, windows, pod_limits
                 )
                 print_results(results, skipped)
             else:

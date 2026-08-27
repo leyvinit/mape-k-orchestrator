@@ -65,7 +65,7 @@ def evaluate_against_naive_baseline():
     print("=" * 55)
 
     print("Rebuilding the same windows train_lstm.py trained on...")
-    X_tensor, y_tensor, feature_columns = load_and_prepare_data()
+    X_tensor, y_tensor, feature_columns, norm_info = load_and_prepare_data()
 
     if X_tensor is None or len(X_tensor) == 0:
         print("ERROR: Could not rebuild training data. Run train_lstm.py first.")

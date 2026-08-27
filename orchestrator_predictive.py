@@ -150,7 +150,7 @@ def build_predicted_metrics_df(prediction_results):
 # SINGLE PREDICTIVE MAPE-K CYCLE
 # ─────────────────────────────────────────────
 
-def run_single_cycle(cycle_number, model, scalers, feature_columns, window_size, pending_predictions):
+def run_single_cycle(cycle_number, model, norm_info, feature_columns, window_size, pending_predictions):
     """
     Runs one complete predictive MAPE-K cycle. Mirrors orchestrator.py's
     run_single_cycle() structure (including the same 2-cycle confirmation
@@ -178,14 +178,14 @@ def run_single_cycle(cycle_number, model, scalers, feature_columns, window_size,
     # ── PHASE 2: ANALYZE (predictive) ─────────
     print(f"\n  [A] ANALYZE — Forecasting next readings with the LSTM...")
     running_pods, pod_limits = get_running_pods_with_limits()
-    windows, skipped = get_latest_windows(feature_columns, window_size, scalers, running_pods)
+    windows, skipped = get_latest_windows(feature_columns, window_size, norm_info, running_pods)
 
     if not windows:
         print("  [A] No pods have enough history to forecast yet.")
         return 0, {}
 
     prediction_results = detect_predicted_danger(
-        model, scalers, feature_columns, windows, pod_limits
+        model, norm_info, feature_columns, windows, pod_limits
     )
     detection_start_time = time.time()
     print_results(prediction_results, skipped)
@@ -291,7 +291,7 @@ def run_orchestrator():
     print_banner()
 
     print("  Loading LSTM forecasting model...")
-    model, scalers, feature_columns, window_size = load_model()
+    model, norm_info, feature_columns, window_size = load_model()
 
     if model is None:
         print("\n  ERROR: Could not load model.")
@@ -311,7 +311,7 @@ def run_orchestrator():
             print_cycle_header(cycle_number)
 
             flagged, pending_predictions = run_single_cycle(
-                cycle_number, model, scalers, feature_columns, window_size, pending_predictions
+                cycle_number, model, norm_info, feature_columns, window_size, pending_predictions
             )
 
             stats.update(flagged)

@@ -38,6 +38,16 @@ HEALING_LOG = "execute/healing_log.txt"
 # How long to wait after a healing action before declaring success
 WAIT_AFTER_ACTION = 5  # seconds
 
+# Safety cap on scale_up: refuse to grow a deployment past this many
+# replicas, regardless of how many times scale_up fires. Without this,
+# a persistently-anomalous pod could trigger scale_up on every confirm
+# cycle with nothing to stop replica count climbing indefinitely --
+# a real risk on a single-node minikube cluster with finite CPU/memory.
+# 4 gives real headroom above the project's normal 1-replica baseline
+# while staying well within what a single-node cluster can host
+# alongside the other 9 services.
+MAX_REPLICAS = 4
+
 # ─────────────────────────────────────────────
 # KUBERNETES CLIENT SETUP
 # We only import the real kubernetes library
@@ -96,7 +106,7 @@ def restart_pod(pod_name, core_api=None):
         # Simulate the action
         print(f"  [Executor] [DRY RUN] Would delete pod '{pod_name}' in namespace '{NAMESPACE}'")
         print(f"  [Executor] [DRY RUN] Kubernetes would auto-create a replacement")
-        return True
+        return True, ""
 
     # LIVE MODE: actually delete the pod
     try:
@@ -105,21 +115,23 @@ def restart_pod(pod_name, core_api=None):
             namespace=NAMESPACE
         )
         print(f"  [Executor] ✅ Pod '{pod_name}' deleted — replacement being created")
-        return True
+        return True, ""
 
     except Exception as e:
         error_str = str(e)
         if "404" in error_str or "Not Found" in error_str:
             print(f"  [Executor] ℹ️  Pod '{pod_name}' already replaced by Kubernetes.")
             print(f"  [Executor] Healing no longer required — skipping action.")
-            return True  # Not a failure — pod is already gone
+            return True, "Skipped — pod already replaced"  # Not a failure — pod is already gone
         print(f"  [Executor] ❌ Failed to restart pod '{pod_name}': {e}")
-        return False
+        return False, ""
 
 
 def scale_up_deployment(pod_name, apps_api=None, extra_replicas=1):
     """
-    Increases the number of replicas for a deployment.
+    Increases the number of replicas for a deployment, capped at
+    MAX_REPLICAS to prevent unbounded growth if a pod keeps triggering
+    scale_up across repeated confirm cycles.
 
     When CPU is too high, we add more pod copies to
     share the load — like opening more checkout lanes
@@ -128,6 +140,9 @@ def scale_up_deployment(pod_name, apps_api=None, extra_replicas=1):
     We extract the deployment name from the pod name.
     Pod names in Kubernetes look like: 'frontend-7d9b8f-xkz2p'
     The deployment name is just: 'frontend'
+
+    Returns (success, notes) — notes is empty on a normal scale-up,
+    or explains why nothing changed (e.g. cap reached).
     """
     # Extract deployment name from pod name
     # Pod name format: <deployment>-<replicaset-id>-<pod-id>
@@ -142,11 +157,12 @@ def scale_up_deployment(pod_name, apps_api=None, extra_replicas=1):
     print(f"  [Executor] ACTION: Scale up deployment '{deployment_name}'")
 
     if DRY_RUN:
-        print(f"  [Executor] [DRY RUN] Would scale up '{deployment_name}' by {extra_replicas} replica(s)")
+        print(f"  [Executor] [DRY RUN] Would scale up '{deployment_name}' by {extra_replicas} replica(s) "
+              f"(capped at {MAX_REPLICAS} replicas)")
         print(f"  [Executor] [DRY RUN] New pods would be created to share the load")
-        return True
+        return True, ""
 
-    # LIVE MODE: get current replicas and increase
+    # LIVE MODE: get current replicas and increase, respecting the cap
     try:
         # Get the current deployment
         deployment = apps_api.read_namespaced_deployment(
@@ -154,9 +170,17 @@ def scale_up_deployment(pod_name, apps_api=None, extra_replicas=1):
             namespace=NAMESPACE
         )
 
-        # Increase replica count
         current_replicas = deployment.spec.replicas or 1
-        new_replicas = current_replicas + extra_replicas
+
+        if current_replicas >= MAX_REPLICAS:
+            print(f"  [Executor] ⚠️  '{deployment_name}' is already at {current_replicas} "
+                  f"replica(s) (MAX_REPLICAS={MAX_REPLICAS}) — refusing to scale further.")
+            print(f"  [Executor] Repeated scale_up requests with no effect may mean the "
+                  f"anomaly isn't resolved by scaling alone — consider investigating manually.")
+            return True, f"Scale-up capped at MAX_REPLICAS={MAX_REPLICAS} (already at {current_replicas})"
+
+        # Increase replica count, never exceeding the cap
+        new_replicas = min(current_replicas + extra_replicas, MAX_REPLICAS)
 
         # Apply the change
         deployment.spec.replicas = new_replicas
@@ -167,11 +191,11 @@ def scale_up_deployment(pod_name, apps_api=None, extra_replicas=1):
         )
 
         print(f"  [Executor] ✅ Scaled '{deployment_name}' from {current_replicas} to {new_replicas} replicas")
-        return True
+        return True, ""
 
     except Exception as e:
         print(f"  [Executor] ❌ Failed to scale '{deployment_name}': {e}")
-        return False
+        return False, ""
 
 
 def restart_deployment(pod_name, apps_api=None):
@@ -197,7 +221,7 @@ def restart_deployment(pod_name, apps_api=None):
     if DRY_RUN:
         print(f"  [Executor] [DRY RUN] Would rolling-restart deployment '{deployment_name}'")
         print(f"  [Executor] [DRY RUN] All pods would be replaced one by one with zero downtime")
-        return True
+        return True, ""
 
     # LIVE MODE: patch the deployment with a restart annotation
     try:
@@ -221,11 +245,11 @@ def restart_deployment(pod_name, apps_api=None):
         )
 
         print(f"  [Executor] ✅ Rolling restart triggered for '{deployment_name}'")
-        return True
+        return True, ""
 
     except Exception as e:
         print(f"  [Executor] ❌ Failed to restart deployment '{deployment_name}': {e}")
-        return False
+        return False, ""
 
 
 def escalate_to_human(plan):
@@ -248,7 +272,7 @@ def escalate_to_human(plan):
 
     # Always log escalations regardless of dry run mode
     log_action(plan, success=True, notes="Escalated to human operator")
-    return True
+    return True, "Escalated to human operator"
 
 
 # ─────────────────────────────────────────────
@@ -261,7 +285,11 @@ def log_action(plan, success, notes="", detection_time=None, recovery_time=None)
     This log becomes the experimental evidence for the thesis.
     """
     status = "SUCCESS" if success else "FAILED"
-    if notes == "Skipped — pod already replaced":
+    # SKIPPED covers cases where the action reported success but nothing
+    # actually changed -- the pod was already replaced before we acted,
+    # or scale_up refused to grow past MAX_REPLICAS. Both leave success=True
+    # (nothing went wrong) but SUCCESS would misleadingly imply real change.
+    if success and notes and ("already replaced" in notes or "capped" in notes.lower()):
         status = "SKIPPED"
 
     # Build detailed log entry
@@ -336,18 +364,19 @@ def execute_plans(plans, detection_time=None):
         print(f"\n  [Executor] Executing plan for '{pod}' — {action}")
 
         success = False
+        notes = ""
 
         if action == "restart_pod":
-            success = restart_pod(pod, core_api)
+            success, notes = restart_pod(pod, core_api)
 
         elif action == "scale_up":
-            success = scale_up_deployment(pod, apps_api)
+            success, notes = scale_up_deployment(pod, apps_api)
 
         elif action == "restart_deployment":
-            success = restart_deployment(pod, apps_api)
+            success, notes = restart_deployment(pod, apps_api)
 
         elif action == "escalate_to_human":
-            success = escalate_to_human(plan)
+            success, notes = escalate_to_human(plan)
 
         elif action == "no_action":
             print(f"  [Executor] No action needed for '{pod}'")
@@ -366,7 +395,7 @@ def execute_plans(plans, detection_time=None):
             recovery_time = time.time() - start
 
         # Log the result
-        log_action(plan, success, 
+        log_action(plan, success, notes=notes,
                   detection_time=detection_time,
                   recovery_time=recovery_time)
 

@@ -141,3 +141,168 @@ Detection Time   : 0.0 sec
 Recovery Time    : 5.0 sec
 Status           : SUCCESS
 ────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-08-27 18:26:02
+Pod              : adservice-5f7c6d967f-pl6jv
+Action           : restart_pod
+Priority         : medium
+Reason           : [PREDICTIVE] Anomaly detected (reconstruction error=1.0542), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-08-27 19:27:00
+Pod              : adservice-5f7c6d967f-pl6jv
+Action           : restart_pod
+Priority         : medium
+Reason           : [PREDICTIVE] Anomaly detected (reconstruction error=1.0046), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-08-27 19:27:25
+Pod              : adservice-5f7c6d967f-pl6jv
+Action           : restart_pod
+Priority         : medium
+Reason           : [PREDICTIVE] Anomaly detected (reconstruction error=1.0046), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-08-27 19:27:51
+Pod              : adservice-5f7c6d967f-pl6jv
+Action           : restart_pod
+Priority         : medium
+Reason           : [PREDICTIVE] Anomaly detected (reconstruction error=1.2317), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-02 18:59:29
+Pod              : redis-cart-6899b65948-kfg57
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-REACTIVE] Anomaly detected (reconstruction error=0.2608), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-02 18:59:55
+Pod              : redis-cart-6899b65948-kfg57
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-REACTIVE] Anomaly detected (reconstruction error=0.7542), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-02 19:00:20
+Pod              : redis-cart-6899b65948-kfg57
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-REACTIVE] Anomaly detected (reconstruction error=0.9147), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-02 19:15:27
+Pod              : currencyservice-84474685bc-vn4xp
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-REACTIVE] Anomaly detected (reconstruction error=0.3789), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-02 19:15:53
+Pod              : currencyservice-84474685bc-vn4xp
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-PREDICTIVE] Anomaly detected (reconstruction error=1.0307), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-02 19:16:18
+Pod              : currencyservice-84474685bc-vn4xp
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-BOTH] Anomaly detected (reconstruction error=1.4530), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-02 19:16:43
+Pod              : currencyservice-84474685bc-vn4xp
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-REACTIVE] Anomaly detected (reconstruction error=2.4182), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-02 19:57:26
+Pod              : frontend-fdd86794-x877q
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-REACTIVE] Anomaly detected (reconstruction error=0.1982), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-02 20:16:39
+Pod              : frontend-fdd86794-x877q
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-REACTIVE] Anomaly detected (reconstruction error=0.2484), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-02 20:18:08
+Pod              : currencyservice-84474685bc-vn4xp
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-REACTIVE] Anomaly detected (reconstruction error=0.2262), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-02 20:18:14
+Pod              : frontend-fdd86794-wbs55
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-REACTIVE] Anomaly detected (reconstruction error=0.2583), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────

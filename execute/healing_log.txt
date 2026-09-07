@@ -306,3 +306,115 @@ Detection Time   : 0.0 sec
 Recovery Time    : 5.0 sec
 Status           : SUCCESS
 ────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-07 22:39:46
+Pod              : currencyservice-84474685bc-bhwbn
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-PREDICTIVE] Anomaly detected (reconstruction error=1.1265), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-07 23:02:23
+Pod              : currencyservice-84474685bc-mpdpw
+Action           : scale_up
+Priority         : high
+Reason           : [TEST] Manually triggered scale_up validation — see test_scale_up.py docstring for why organic triggering is not currently reachable via rules.py's fixed 0.85 CPU threshold against real per-pod limits of 125m-300m.
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-07 23:02:25
+Pod              : currencyservice-84474685bc-mpdpw
+Action           : scale_up
+Priority         : high
+Reason           : [TEST] Manually triggered scale_up validation — see test_scale_up.py docstring for why organic triggering is not currently reachable via rules.py's fixed 0.85 CPU threshold against real per-pod limits of 125m-300m.
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-07 23:02:27
+Pod              : currencyservice-84474685bc-mpdpw
+Action           : scale_up
+Priority         : high
+Reason           : [TEST] Manually triggered scale_up validation — see test_scale_up.py docstring for why organic triggering is not currently reachable via rules.py's fixed 0.85 CPU threshold against real per-pod limits of 125m-300m.
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-07 23:02:29
+Pod              : currencyservice-84474685bc-mpdpw
+Action           : scale_up
+Priority         : high
+Reason           : [TEST] Manually triggered scale_up validation — see test_scale_up.py docstring for why organic triggering is not currently reachable via rules.py's fixed 0.85 CPU threshold against real per-pod limits of 125m-300m.
+Notes            : Scale-up capped at MAX_REPLICAS=4 (already at 4)
+Status           : SKIPPED
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-07 23:02:31
+Pod              : currencyservice-84474685bc-mpdpw
+Action           : scale_up
+Priority         : high
+Reason           : [TEST] Manually triggered scale_up validation — see test_scale_up.py docstring for why organic triggering is not currently reachable via rules.py's fixed 0.85 CPU threshold against real per-pod limits of 125m-300m.
+Notes            : Scale-up capped at MAX_REPLICAS=4 (already at 4)
+Status           : SKIPPED
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-07 23:02:33
+Pod              : currencyservice-84474685bc-mpdpw
+Action           : scale_up
+Priority         : high
+Reason           : [TEST] Manually triggered scale_up validation — see test_scale_up.py docstring for why organic triggering is not currently reachable via rules.py's fixed 0.85 CPU threshold against real per-pod limits of 125m-300m.
+Notes            : Scale-up capped at MAX_REPLICAS=4 (already at 4)
+Status           : SKIPPED
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-07 23:18:20
+Pod              : adservice-5f7c6d967f-pl6jv
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-REACTIVE] Anomaly detected (reconstruction error=0.2107), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-07 23:28:27
+Pod              : currencyservice-84474685bc-mpdpw
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-PREDICTIVE] Anomaly detected (reconstruction error=1.0358), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-07 23:41:19
+Pod              : redis-cart-6899b65948-kfg57
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-BOTH] Anomaly detected (reconstruction error=0.1957), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────
+
+────────────────────────────────────────────────────────────
+Timestamp        : 2026-09-07 23:52:17
+Pod              : paymentservice-6fb99579c7-jtzd5
+Action           : restart_pod
+Priority         : medium
+Reason           : [HYBRID-PREDICTIVE] Anomaly detected (reconstruction error=1.0330), cause unclear
+Detection Time   : 0.0 sec
+Recovery Time    : 5.0 sec
+Status           : SUCCESS
+────────────────────────────────────────────────────────────

@@ -67,6 +67,18 @@ def load_and_prepare_data():
     df = pd.read_csv(METRICS_FILE)
     print(f"      Loaded {len(df)} rows, {df['pod'].nunique()} pods")
 
+    # Exclude loadgenerator — it's the traffic generator, not a target
+    # microservice the orchestrator would ever try to heal. Including its
+    # metrics would just add irrelevant noise to what "normal" looks like
+    # for the actual services. (train_lstm.py already excludes it this
+    # same way; train.py never did, likely just predating that decision.)
+    before_count = df["pod"].nunique()
+    df = df[~df["pod"].str.contains("loadgenerator", case=False)]
+    after_count = df["pod"].nunique()
+    if before_count != after_count:
+        print(f"      Excluded loadgenerator pod(s): {before_count - after_count} removed "
+              f"({after_count} pods remaining)")
+
     # Pivot: rows = (timestamp, pod), columns = metrics
     print("[2/4] Reshaping data...")
     df_pivot = df.pivot_table(
